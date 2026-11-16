@@ -1,7 +1,7 @@
 """Per-game progress file, so a restarted collector resumes instead of repeating or silently skipping steps.
 
 Steps: pregame, q1_end, half (NBA) or inplay (NFL), final. Each step records a status:
-  done | missed | failed | in_progress
+  done | missed | failed | skipped | in_progress
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 
 from earlyluck.collector.storage import iso, utcnow
 
-TERMINAL = {"done", "missed", "failed"}
+TERMINAL = {"done", "missed", "failed", "skipped"}
 
 
 @dataclass

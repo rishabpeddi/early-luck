@@ -1,9 +1,11 @@
 """Collector behaviour under a fake clock: bursts, resume after crash, missed checkpoints, NFL polling."""
 
 import asyncio
+import copy
 import datetime as dt
 import json
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -15,7 +17,7 @@ from earlyluck.collector.nba_watcher import run_nba_game
 from earlyluck.collector.nfl_poller import run_nfl_game
 from earlyluck.collector.ratelimit import TokenBucket
 from earlyluck.collector.state import load_state
-from earlyluck.config import load_config
+from earlyluck.config import Config, load_config
 from earlyluck.sources.league_schedule import LeagueGame
 from earlyluck.sources.nba_live import Pbp, period_boundary
 from earlyluck.sources.odds_base import OddsEvent
@@ -76,8 +78,24 @@ def scripted_pbp(clock: Clock, *, q1_end=TIP + 30 * M, q2_first=TIP + 32.5 * M, 
     return pbp
 
 
-def make_ctx(tmp_path, clock, odds, pbp=None) -> Ctx:
-    return Ctx(cfg=load_config(), odds=odds, pbp=pbp, now=clock.now, sleep=clock.sleep,
+def paid_cfg() -> Config:
+    """prereg.yaml with the paid-plan collector settings (the commented alternatives in the file)."""
+    base = load_config()
+    raw = copy.deepcopy(base.raw)
+    nba, nfl = raw["collector"]["nba"], raw["collector"]["nfl"]
+    nba["max_games_per_night"] = None
+    nba["checkpoints"] = {
+        "q1_end": {"period": 1, "schedule": [{"interval_seconds": 15, "duration_seconds": 180}]},
+        "half": {"period": 2, "schedule": [{"interval_seconds": 15, "duration_seconds": 180},
+                                           {"interval_seconds": 60, "duration_seconds": 900}]},
+    }
+    nfl["pregame_markets"] = ["player_reception_yds", "player_rush_yds", "player_pass_yds"]
+    nfl["inplay_markets"] = ["player_reception_yds"]
+    return Config(raw=raw, sha256=base.sha256, path=base.path)
+
+
+def make_ctx(tmp_path, clock, odds, pbp=None, cfg=None) -> Ctx:
+    return Ctx(cfg=cfg or paid_cfg(), odds=odds, pbp=pbp, now=clock.now, sleep=clock.sleep,
                raw_root=tmp_path / "raw", log_dir=tmp_path / "logs", state_dir=tmp_path / "state")
 
 
@@ -251,7 +269,7 @@ def test_one_game_crashing_does_not_stop_another(tmp_path, monkeypatch):
 
     monkeypatch.setitem(sched.RUNNERS, "nba", flaky)
     monkeypatch.setitem(sched.RUNNERS, "nfl", steady)
-    svc = sched.Service(load_config(), ["nba", "nfl"])
+    svc = sched.Service(paid_cfg(), ["nba", "nfl"])
 
     async def go():
         await asyncio.gather(svc._supervise(ctx, NBA), svc._supervise(ctx, NFL))
@@ -339,3 +357,46 @@ def test_budget_alerts_once_per_threshold_and_hard_stop():
         b.check()
     b.update({"x-requests-used": "3", "x-requests-remaining": "19997"})  # new billing period
     b.check()
+
+
+# ------------------------------------------------------------------ free-tier settings (current prereg.yaml)
+
+
+def test_free_tier_nba_q1_only_at_30s(tmp_path):
+    clock = Clock(TIP - 20 * M)
+    odds = FakeOdds(clock)
+    ctx = make_ctx(tmp_path, clock, odds, scripted_pbp(clock), cfg=load_config())
+    asyncio.run(run_nba_game(ctx, NBA))
+    tags = [t for _, t, _ in odds.calls]
+    assert tags[0] == "pregame"
+    q1 = [c for c in odds.calls if c[1].startswith("q1_end")]
+    assert 5 <= len(q1) <= 6                       # 2.5-min break at 30 s
+    assert not any(t.startswith("half") for t in tags)
+    assert len(odds.calls) <= 7                    # ~7 credits per game
+
+
+def test_free_tier_nfl_pregame_only(tmp_path):
+    clock = Clock(TIP - 30 * M)
+    odds = FakeOdds(clock)
+    ctx = make_ctx(tmp_path, clock, odds, cfg=load_config())
+    asyncio.run(run_nfl_game(ctx, NFL))
+    assert [(t, m) for _, t, m in odds.calls] == [("pregame", ("player_reception_yds",))]
+    st = load_state(ctx.state_dir, "nfl", NFL.league_game_id, NFL.odds_event_id, "")
+    assert st.status("inplay") == "skipped" and st.status("final") == "done"
+    assert not ctx.health.active
+
+
+def test_select_per_night_is_deterministic_and_per_night():
+    nights = [TIP + dt.timedelta(days=d, minutes=30 * i) for d in range(3) for i in range(7)]
+    games = [LeagueGame("nba", f"00226{n:05d}", "MIL", "ATL", t) for n, t in enumerate(nights)]
+    a = sched.select_per_night(games, 2, "America/Chicago")
+    b = sched.select_per_night(list(reversed(games)), 2, "America/Chicago")
+    assert a == b and len(a) == 6
+    tz = ZoneInfo("America/Chicago")
+    per_night = {}
+    for g in games:
+        if g.league_game_id in a:
+            per_night.setdefault(g.start_utc.astimezone(tz).date(), 0)
+            per_night[g.start_utc.astimezone(tz).date()] += 1
+    assert set(per_night.values()) == {2}
+    assert sched.select_per_night(games, None, "America/Chicago") is None

@@ -59,9 +59,16 @@ collector:
     requests_per_second: 2.0
     burst: 4
   pregame_offset_minutes: 15     # pregame snapshot at start - this
+  # PLAN: The Odds API FREE tier (500 credits/month), chosen 2026-11-15 to run until the Dec 15 gate.
+  # Expected use: NBA 2 games/night x ~7 credits (~420/mo) + NFL pregame 1 credit/game (~65/mo) = ~485/mo.
+  # Paid-plan settings (for after the gate) are kept in comments next to each value.
   nba:
     pbp_poll_seconds: 10
     watch_max_hours: 4.5         # give up on a game this long after scheduled tip
+    # Free tier: track at most this many games per game-night (local date). Selection is deterministic and
+    # outcome-blind: the games with the lowest sha256(league_game_id) among ALL that night's scheduled games.
+    # A selected game with no odds event is logged as unmapped, not replaced.   (paid: null = all games)
+    max_games_per_night: 2
     pregame_markets: [player_points]
     burst_markets: [player_points]
     # A burst starts when the period-end action appears in live play-by-play and stops when the first
@@ -69,16 +76,15 @@ collector:
     checkpoints:
       q1_end:
         period: 1
-        schedule: [{interval_seconds: 15, duration_seconds: 180}]
-      half:
-        period: 2
-        schedule: [{interval_seconds: 15, duration_seconds: 180}, {interval_seconds: 60, duration_seconds: 900}]
+        schedule: [{interval_seconds: 30, duration_seconds: 180}]   # ~6 polls  (paid: 15 s)
+      # paid: half: {period: 2, schedule: [{interval_seconds: 15, duration_seconds: 180},
+      #                                    {interval_seconds: 60, duration_seconds: 900}]}
   nfl:
     poll_seconds: 90
     window_max_hours: 4.5
-    events_refresh_minutes: 5    # a game is over once it drops off the odds /events list
-    pregame_markets: [player_reception_yds, player_rush_yds, player_pass_yds]
-    inplay_markets: [player_reception_yds]   # secondaries in-play would triple NFL credit use; owner to decide
+    events_refresh_minutes: 5
+    pregame_markets: [player_reception_yds]   # paid: + player_rush_yds, player_pass_yds
+    inplay_markets: []                        # free tier: no in-play NFL polling  (paid: [player_reception_yds])
   budget:
     alert_used_shares: [0.7, 0.9]   # of the provider's period allowance (used / (used + remaining))
     hard_stop_used_share: 0.98      # refuse further odds calls above this

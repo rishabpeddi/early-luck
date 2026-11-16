@@ -42,6 +42,12 @@ uv run earlyluck collect    # run the service; safe to stop and restart at any t
 uv run earlyluck status     # heartbeat, credits, per-game progress
 ```
 
+**Currently on the free tier (500 credits/month) until the Dec 15 gate:** 2 NBA games per night, picked
+outcome-blind by lowest sha256(game ID); Q1 burst only, every 30 s; NFL pregame receiving-yards snapshot only.
+That's ~7 credits per NBA game, ~41 games by Dec 15. Paid-plan values are in comments in `prereg/prereg.yaml`.
+
+Paid-plan behaviour:
+
 - **NBA:** pregame snapshot at T-15 min; live play-by-play every 10 s; odds every 15 s from the end of Q1
   until the first Q2 action (cap 3 min); at halftime, 15 s for 3 min then 60 s until the first Q3 action.
 - **NFL:** pregame snapshot (receiving, rushing, passing yards); then receiving yards every 90 s until the

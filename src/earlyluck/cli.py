@@ -148,7 +148,8 @@ def plan(sport: list[str] = typer.Option(["nba", "nfl"], "--sport", "-s")) -> No
                 games = await svc._league_games(client, s, now)
                 events = await odds.events(s)
                 planned, unmapped = plan_games(s, events, games, cfg["mapping"]["start_time_tolerance_minutes"], now,
-                                               svc._lookback(s), dt.timedelta(hours=cfg["collector"]["lookahead_hours"]))
+                                               svc._lookback(s), dt.timedelta(hours=cfg["collector"]["lookahead_hours"]),
+                                               svc.selected(s, games))
                 typer.echo(f"[{s}] {len(planned)} games to track, {len(unmapped)} in window without an odds event")
                 for g in sorted(planned, key=lambda g: g.start_utc):
                     typer.echo(f"   {g.start_utc.astimezone(tz):%a %H:%M} CT  {g.away}@{g.home}  {g.league_game_id}")

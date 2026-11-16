@@ -18,6 +18,10 @@ async def run_nfl_game(ctx: Ctx, g: PlannedGame) -> None:
     if st.finished("final"):
         return
     await pregame(ctx, st, g, ncfg["pregame_markets"])
+    if not ncfg["inplay_markets"]:  # free tier: pregame snapshot only
+        st.mark("inplay", "skipped", reason="inplay_markets empty in prereg.yaml")
+        st.mark("final", "done", at=ctx.now())
+        return
     await ctx.sleep_until(g.start_utc)
 
     polls = int(st.steps.get("inplay", {}).get("polls", 0))

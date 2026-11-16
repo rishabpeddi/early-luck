@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import traceback
 from collections.abc import Awaitable, Callable
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -41,11 +43,29 @@ SCHEDULE_CACHE_HOURS = 6
 RESTART_DELAY_SECONDS = 30
 
 
+def select_per_night(games: list[LeagueGame], max_per_night: int | None, tz_name: str) -> set[str] | None:
+    """Outcome-blind subsample: per local game-night, the `max_per_night` games with the lowest
+    sha256(league_game_id). Computed over the full schedule so the choice never depends on mapping or timing."""
+    if max_per_night is None:
+        return None
+    tz = ZoneInfo(tz_name)
+    by_night: dict[dt.date, list[LeagueGame]] = {}
+    for g in games:
+        by_night.setdefault(g.start_utc.astimezone(tz).date(), []).append(g)
+    out: set[str] = set()
+    for night in by_night.values():
+        night.sort(key=lambda g: hashlib.sha256(g.league_game_id.encode()).hexdigest())
+        out.update(g.league_game_id for g in night[:max_per_night])
+    return out
+
+
 def plan_games(sport: str, events: list[OddsEvent], games: list[LeagueGame], tolerance_minutes: int,
-               now: dt.datetime, lookback: dt.timedelta, lookahead: dt.timedelta
+               now: dt.datetime, lookback: dt.timedelta, lookahead: dt.timedelta, selected: set[str] | None = None,
                ) -> tuple[list[PlannedGame], list[LeagueGame]]:
-    """Mapped games in the window, plus league games in the window that have no odds event (yet)."""
-    window = [g for g in games if now - lookback <= g.start_utc <= now + lookahead]
+    """Mapped games in the window, plus league games in the window that have no odds event (yet).
+    If `selected` is given, only those league games are considered."""
+    window = [g for g in games if now - lookback <= g.start_utc <= now + lookahead
+              and (selected is None or g.league_game_id in selected)]
     rows, _ = map_events(sport, events, window, tolerance_minutes)
     by_id = {g.league_game_id: g for g in window}
     planned = [PlannedGame(sport, r.league_game_id, r.odds_event_id, r.home, r.away, by_id[r.league_game_id].start_utc)
@@ -83,6 +103,9 @@ class Service:
         self.schedules[sport] = (now, games)
         return games
 
+    def selected(self, sport: str, games: list[LeagueGame]) -> set[str] | None:
+        return select_per_night(games, self.cc[sport].get("max_games_per_night"), self.cfg["timezone_local"])
+
     def _lookback(self, sport: str) -> dt.timedelta:
         hours = self.cc["nba"]["watch_max_hours"] if sport == "nba" else self.cc["nfl"]["window_max_hours"]
         return dt.timedelta(hours=hours)
@@ -101,7 +124,8 @@ class Service:
                 ctx.log("refresh_fail", level="warn", sport=sport, error=repr(e)[:300])
                 continue
             planned, unmapped = plan_games(sport, events, games, self.cfg["mapping"]["start_time_tolerance_minutes"],
-                                           now, self._lookback(sport), dt.timedelta(hours=self.cc["lookahead_hours"]))
+                                           now, self._lookback(sport), dt.timedelta(hours=self.cc["lookahead_hours"]),
+                                           self.selected(sport, games))
             for g in unmapped:
                 if g.start_utc - now < dt.timedelta(hours=1):
                     ctx.log("unmapped_game", level="warn", sport=sport, game=g.league_game_id,
