@@ -1,0 +1,51 @@
+# Every rule the code uses lives here. Code must not hard-code rule constants.
+# STATUS: DRAFT (not tagged). Only Phase 1 (source verification + event mapping) sections exist so far.
+version: 0.1.0-draft
+status: draft
+
+timezone_local: America/Chicago   # "game night" date is defined in this zone
+
+sports:
+  nba:
+    theoddsapi_sport_key: basketball_nba
+    sportsgameodds_league_id: NBA
+    sportsgameodds_stat_id: points
+    primary_market: player_points
+    secondary_markets: []
+    schedule_source: nba_api.stats.endpoints.ScheduleLeagueV2   # direct CDN file returns 403
+  nfl:
+    theoddsapi_sport_key: americanfootball_nfl
+    sportsgameodds_league_id: NFL
+    sportsgameodds_stat_id: receiving_yards
+    primary_market: player_reception_yds
+    secondary_markets: [player_rush_yds, player_pass_yds]
+    schedule_url: https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv
+    schedule_timezone: America/New_York   # nfldata `gametime` is US Eastern
+
+providers:
+  theoddsapi:
+    base_url: https://api.the-odds-api.com/v4
+    regions: [us]
+    odds_format: american
+    date_format: iso
+  sportsgameodds:
+    base_url: https://api.sportsgameodds.com/v2
+
+http:
+  timeout_seconds: 20
+  max_retries: 4
+  backoff_base_seconds: 1.5
+
+mapping:
+  # A league game matches an odds event iff home team, away team are equal and start times differ by <= this.
+  start_time_tolerance_minutes: 180
+
+verification:
+  polls_per_event: 4
+  poll_interval_seconds: 90
+  max_live_events_per_sport: 2
+  # Provisional pass rules for reports/source_verification.md (owner makes the final call):
+  pass_rules:
+    min_live_snapshots_with_props: 1        # (a) props come back during live play
+    min_share_book_markets_ts_moved: 0.5    # (b) share of (book, market) pairs whose source timestamp changed across polls
+    min_share_lines_two_sided: 0.9          # (c) share of (book, player, line) with both over and under prices

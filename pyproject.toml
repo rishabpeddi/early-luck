@@ -1,0 +1,42 @@
+[project]
+name = "earlyluck"
+version = "0.1.0"
+description = "Pre-registered test: do live player-prop markets overreact to early-game performance?"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "httpx>=0.27",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "python-dotenv>=1.0",
+    "tzdata>=2024.1",
+    "nba-api>=1.10",
+]
+
+[project.scripts]
+earlyluck = "earlyluck.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/earlyluck"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]  # typer.Option in defaults is the documented Typer idiom
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+"src/earlyluck/verify.py" = ["E501"]  # markdown report template

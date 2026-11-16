@@ -1,0 +1,13 @@
+data/raw/*
+data/logs/*
+data/derived/*
+data/*.duckdb
+data/*.duckdb.wal
+!data/raw/.gitkeep
+!data/logs/.gitkeep
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env

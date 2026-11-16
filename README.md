@@ -1,0 +1,47 @@
+# Early Luck
+
+Do live NBA/NFL player-prop markets overreact to early-game performance? A pre-registered,
+paper-trading-only market-efficiency study. Full spec: [PROJECT_BRIEF.md](PROJECT_BRIEF.md).
+
+**Status: Phase 1 (data-source verification).**
+
+## Setup
+
+```bash
+uv sync
+cp .env.example .env    # then add THE_ODDS_API_KEY
+```
+
+## Phase 1 commands
+
+Run **during live games**:
+
+```bash
+uv run python scripts/verify_live_props.py            # NBA + NFL on The Odds API
+uv run earlyluck verify -s nfl --polls 6              # one sport, more polls
+uv run earlyluck verify --provider sportsgameodds     # backup provider (parser unverified)
+```
+
+Writes raw responses to `data/raw/` (gzipped, SHA-256 in a sidecar `.meta.json`), credit usage to
+`data/logs/credit_log.jsonl`, a run summary to `reports/verification/`, and rebuilds
+`reports/source_verification.md`.
+
+Event mapping for a game night (the odds `/events` call is free):
+
+```bash
+uv run earlyluck map --date 2026-11-15
+```
+
+Writes `reports/mapping/{sport}_{date}.md` (with a manual-review list) and `data/derived/mapping_*.csv`.
+
+## Credit cost of one default `verify` run (The Odds API)
+
+1 `/scores` call per sport + 4 polls × up to 2 live events × 1 market, so about **18 credits** for
+NBA + NFL. The free tier has 500 credits. The real cost of every call is logged from `x-requests-last`.
+
+## Tests
+
+```bash
+uv run pytest
+uv run ruff check .
+```
