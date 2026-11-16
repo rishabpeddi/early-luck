@@ -1,0 +1,65 @@
+{
+  "config_sha256": "e44d993f0b8b6a948f67748e591fb896a78231005f10623d88bf99b42c8cc8ce",
+  "events": [
+    {
+      "book_markets_multi_snapshot": 5,
+      "book_markets_ts_after_start": 5,
+      "book_markets_ts_moved": 4,
+      "books": [
+        "betmgm",
+        "betrivers",
+        "bovada",
+        "draftkings",
+        "fanduel"
+      ],
+      "costs": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "distinct_ts_by_book": {
+        "betmgm": 1,
+        "betrivers": 4,
+        "bovada": 2,
+        "draftkings": 4,
+        "fanduel": 4
+      },
+      "event_id": "48e497c230e6c9afcb3b600091d28e17",
+      "label": "Pittsburgh Steelers @ Cincinnati Bengals",
+      "lines_total": 202,
+      "lines_two_sided": 202,
+      "live": true,
+      "missing_source_ts": 0,
+      "n_snapshots": 4,
+      "n_snapshots_with_props": 4,
+      "players_latest": 14,
+      "staleness_s_median_by_book": {
+        "betmgm": 395.6,
+        "betrivers": 36.5,
+        "bovada": 389.5,
+        "draftkings": 36.5,
+        "fanduel": 34.7
+      }
+    }
+  ],
+  "provider": "theoddsapi",
+  "raw_files": [
+    "data\\raw\\theoddsapi\\nfl\\2026-11-16\\20261116T032627432070Z_event_odds_48e497c230e6c9afcb3b600091d28e17.json.gz",
+    "data\\raw\\theoddsapi\\nfl\\2026-11-16\\20261116T032757542338Z_event_odds_48e497c230e6c9afcb3b600091d28e17.json.gz",
+    "data\\raw\\theoddsapi\\nfl\\2026-11-16\\20261116T032927665852Z_event_odds_48e497c230e6c9afcb3b600091d28e17.json.gz",
+    "data\\raw\\theoddsapi\\nfl\\2026-11-16\\20261116T033057847776Z_event_odds_48e497c230e6c9afcb3b600091d28e17.json.gz"
+  ],
+  "run_started_utc": "2026-11-16T03:26:26.956444Z",
+  "sport": "nfl",
+  "verdict": {
+    "a_live_snapshots_with_props": 4,
+    "a_pass": true,
+    "b_pass": true,
+    "b_share_ts_moved": 0.8,
+    "c_pass": true,
+    "c_share_two_sided": 1.0,
+    "live_events": 1,
+    "overall": "PASS"
+  }
+}

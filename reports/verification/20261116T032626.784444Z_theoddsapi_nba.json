@@ -1,0 +1,98 @@
+{
+  "config_sha256": "e44d993f0b8b6a948f67748e591fb896a78231005f10623d88bf99b42c8cc8ce",
+  "events": [
+    {
+      "book_markets_multi_snapshot": 2,
+      "book_markets_ts_after_start": 2,
+      "book_markets_ts_moved": 0,
+      "books": [
+        "draftkings",
+        "fanduel"
+      ],
+      "costs": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "distinct_ts_by_book": {
+        "draftkings": 1,
+        "fanduel": 1
+      },
+      "event_id": "b931a21d34e414ee92b1a4b8e63774aa",
+      "label": "Atlanta Hawks @ Milwaukee Bucks",
+      "lines_total": 60,
+      "lines_two_sided": 60,
+      "live": true,
+      "missing_source_ts": 0,
+      "n_snapshots": 4,
+      "n_snapshots_with_props": 4,
+      "players_latest": 8,
+      "staleness_s_median_by_book": {
+        "draftkings": 586.6,
+        "fanduel": 512.6
+      }
+    },
+    {
+      "book_markets_multi_snapshot": 4,
+      "book_markets_ts_after_start": 4,
+      "book_markets_ts_moved": 4,
+      "books": [
+        "betmgm",
+        "bovada",
+        "draftkings",
+        "fanduel"
+      ],
+      "costs": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "distinct_ts_by_book": {
+        "betmgm": 3,
+        "bovada": 3,
+        "draftkings": 4,
+        "fanduel": 4
+      },
+      "event_id": "f8334b355cf9346d423fa9eb93b425f0",
+      "label": "Oklahoma City Thunder @ Sacramento Kings",
+      "lines_total": 135,
+      "lines_two_sided": 135,
+      "live": true,
+      "missing_source_ts": 0,
+      "n_snapshots": 4,
+      "n_snapshots_with_props": 4,
+      "players_latest": 12,
+      "staleness_s_median_by_book": {
+        "betmgm": 40.0,
+        "bovada": 59.7,
+        "draftkings": 21.0,
+        "fanduel": 39.7
+      }
+    }
+  ],
+  "provider": "theoddsapi",
+  "raw_files": [
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T032627305135Z_event_odds_b931a21d34e414ee92b1a4b8e63774aa.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T032627422534Z_event_odds_f8334b355cf9346d423fa9eb93b425f0.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T032757561674Z_event_odds_b931a21d34e414ee92b1a4b8e63774aa.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T032757630888Z_event_odds_f8334b355cf9346d423fa9eb93b425f0.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T032927734988Z_event_odds_b931a21d34e414ee92b1a4b8e63774aa.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T032927860653Z_event_odds_f8334b355cf9346d423fa9eb93b425f0.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T033057959169Z_event_odds_b931a21d34e414ee92b1a4b8e63774aa.json.gz",
+    "data\\raw\\theoddsapi\\nba\\2026-11-16\\20261116T033058038096Z_event_odds_f8334b355cf9346d423fa9eb93b425f0.json.gz"
+  ],
+  "run_started_utc": "2026-11-16T03:26:26.784444Z",
+  "sport": "nba",
+  "verdict": {
+    "a_live_snapshots_with_props": 8,
+    "a_pass": true,
+    "b_pass": true,
+    "b_share_ts_moved": 0.667,
+    "c_pass": true,
+    "c_share_two_sided": 1.0,
+    "live_events": 2,
+    "overall": "PASS"
+  }
+}
