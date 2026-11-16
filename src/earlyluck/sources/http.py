@@ -1,7 +1,8 @@
-"""Shared HTTP fetch: retries with exponential backoff + jitter, and raw capture of every response."""
+"""Shared HTTP fetch (sync and async): retries with exponential backoff + jitter, raw capture of every response."""
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import random
@@ -36,47 +37,22 @@ def _kept_headers(headers: httpx.Headers) -> dict[str, str]:
     return {k.lower(): v for k, v in headers.items() if k.lower().startswith(KEEP_HEADER_PREFIXES)}
 
 
-def fetch(
-    cfg: Config,
-    client: httpx.Client,
-    *,
-    provider: str,
-    sport: str,
-    endpoint: str,
-    url: str,
-    params: dict[str, Any] | None = None,
-    headers: dict[str, str] | None = None,
-    tag: str = "",
-    save: bool = True,
-    raw_root: Path = RAW_DIR,
-    log_dir: Path = LOG_DIR,
-) -> Fetched:
-    params = params or {}
-    http_cfg = cfg["http"]
-    last_exc: Exception | None = None
-    for attempt in range(http_cfg["max_retries"] + 1):
-        try:
-            resp = client.get(url, params=params, headers=headers, timeout=http_cfg["timeout_seconds"])
-        except httpx.HTTPError as e:
-            last_exc = e
-            resp = None
-        if resp is not None and resp.status_code not in RETRY_STATUS:
-            break
-        if attempt == http_cfg["max_retries"]:
-            break
-        wait = http_cfg["backoff_base_seconds"] * (2**attempt) * (0.5 + random.random())
-        if resp is not None and resp.headers.get("retry-after", "").isdigit():
-            wait = max(wait, float(resp.headers["retry-after"]))
-        append_jsonl(log_dir / "collector_log.jsonl", {
-            "ts_utc": iso(utcnow()), "level": "warn", "event": "http_retry", "provider": provider,
-            "endpoint": endpoint, "attempt": attempt + 1,
-            "detail": f"status={resp.status_code}" if resp is not None else repr(last_exc),
-        })
-        time.sleep(wait)
+def _backoff(cfg: Config, attempt: int, resp: httpx.Response | None) -> float:
+    wait = cfg["http"]["backoff_base_seconds"] * (2**attempt) * (0.5 + random.random())
+    if resp is not None and resp.headers.get("retry-after", "").isdigit():
+        wait = max(wait, float(resp.headers["retry-after"]))
+    return wait
 
-    if resp is None:
-        raise RuntimeError(f"{provider} {endpoint} failed after retries: {last_exc!r}")
 
+def _log_retry(log_dir: Path, provider: str, endpoint: str, attempt: int, resp, exc) -> None:
+    append_jsonl(log_dir / "collector_log.jsonl", {
+        "ts_utc": iso(utcnow()), "level": "warn", "event": "http_retry", "provider": provider,
+        "endpoint": endpoint, "attempt": attempt + 1,
+        "detail": f"status={resp.status_code}" if resp is not None else repr(exc),
+    })
+
+
+def _record(resp: httpx.Response, *, provider, sport, endpoint, params, tag, save, raw_root, log_dir) -> Fetched:
     captured_at = utcnow()
     kept = _kept_headers(resp.headers)
     raw = None
@@ -93,3 +69,48 @@ def fetch(
         "remaining": kept.get("x-requests-remaining"),
     })
     return Fetched(resp.status_code, resp.content, kept, captured_at, raw)
+
+
+def fetch(
+    cfg: Config, client: httpx.Client, *, provider: str, sport: str, endpoint: str, url: str,
+    params: dict[str, Any] | None = None, headers: dict[str, str] | None = None, tag: str = "",
+    save: bool = True, raw_root: Path = RAW_DIR, log_dir: Path = LOG_DIR,
+) -> Fetched:
+    params = params or {}
+    resp, exc = None, None
+    for attempt in range(cfg["http"]["max_retries"] + 1):
+        try:
+            resp, exc = client.get(url, params=params, headers=headers, timeout=cfg["http"]["timeout_seconds"]), None
+        except httpx.HTTPError as e:
+            resp, exc = None, e
+        if (resp is not None and resp.status_code not in RETRY_STATUS) or attempt == cfg["http"]["max_retries"]:
+            break
+        _log_retry(log_dir, provider, endpoint, attempt, resp, exc)
+        time.sleep(_backoff(cfg, attempt, resp))
+    if resp is None:
+        raise RuntimeError(f"{provider} {endpoint} failed after retries: {exc!r}")
+    return _record(resp, provider=provider, sport=sport, endpoint=endpoint, params=params, tag=tag,
+                   save=save, raw_root=raw_root, log_dir=log_dir)
+
+
+async def afetch(
+    cfg: Config, client: httpx.AsyncClient, *, provider: str, sport: str, endpoint: str, url: str,
+    params: dict[str, Any] | None = None, headers: dict[str, str] | None = None, tag: str = "",
+    save: bool = True, raw_root: Path = RAW_DIR, log_dir: Path = LOG_DIR,
+) -> Fetched:
+    params = params or {}
+    resp, exc = None, None
+    for attempt in range(cfg["http"]["max_retries"] + 1):
+        try:
+            resp = await client.get(url, params=params, headers=headers, timeout=cfg["http"]["timeout_seconds"])
+            exc = None
+        except httpx.HTTPError as e:
+            resp, exc = None, e
+        if (resp is not None and resp.status_code not in RETRY_STATUS) or attempt == cfg["http"]["max_retries"]:
+            break
+        _log_retry(log_dir, provider, endpoint, attempt, resp, exc)
+        await asyncio.sleep(_backoff(cfg, attempt, resp))
+    if resp is None:
+        raise RuntimeError(f"{provider} {endpoint} failed after retries: {exc!r}")
+    return _record(resp, provider=provider, sport=sport, endpoint=endpoint, params=params, tag=tag,
+                   save=save, raw_root=raw_root, log_dir=log_dir)

@@ -110,6 +110,70 @@ def map_cmd(
 
 
 @app.command()
+def collect(sport: list[str] = typer.Option(["nba", "nfl"], "--sport", "-s")) -> None:
+    """Run the live collector service (runs until stopped; safe to restart at any time)."""
+    import asyncio
+
+    from earlyluck.collector.scheduler import Service
+
+    try:
+        asyncio.run(Service(load_config(), _sports(sport)).run())
+    except KeyboardInterrupt:
+        typer.echo("stopped")
+
+
+@app.command()
+def plan(sport: list[str] = typer.Option(["nba", "nfl"], "--sport", "-s")) -> None:
+    """Dry run: show which games the collector would track right now (no credits used)."""
+    import asyncio
+
+    from earlyluck.collector.context import Ctx
+    from earlyluck.collector.scheduler import Service, plan_games
+
+    cfg = load_config()
+    tz = ZoneInfo(cfg["timezone_local"])
+
+    async def go() -> None:
+        svc = Service(cfg, _sports(sport))
+        async with httpx.AsyncClient() as client:
+            class _NoBudget:
+                def check(self): ...
+                def update(self, h): ...
+
+            from earlyluck.collector.ratelimit import TokenBucket
+            odds = toa.AsyncTheOddsApi(cfg, client, api_key(toa.KEY_ENV), TokenBucket(2, 2), _NoBudget())
+            ctx = Ctx(cfg=cfg, odds=odds, pbp=None)  # type: ignore[arg-type]
+            now = ctx.now()
+            for s in svc.sports:
+                games = await svc._league_games(client, s, now)
+                events = await odds.events(s)
+                planned, unmapped = plan_games(s, events, games, cfg["mapping"]["start_time_tolerance_minutes"], now,
+                                               svc._lookback(s), dt.timedelta(hours=cfg["collector"]["lookahead_hours"]))
+                typer.echo(f"[{s}] {len(planned)} games to track, {len(unmapped)} in window without an odds event")
+                for g in sorted(planned, key=lambda g: g.start_utc):
+                    typer.echo(f"   {g.start_utc.astimezone(tz):%a %H:%M} CT  {g.away}@{g.home}  {g.league_game_id}")
+                for g in sorted(unmapped, key=lambda g: g.start_utc):
+                    typer.echo(f"   (no odds event) {g.start_utc.astimezone(tz):%a %H:%M} CT  {g.away}@{g.home}")
+
+    asyncio.run(go())
+
+
+@app.command()
+def status() -> None:
+    """Show the heartbeat, credit use, and per-game progress from the state files."""
+    from earlyluck.collector.health import read_heartbeat
+    from earlyluck.config import STATE_DIR
+
+    hb = read_heartbeat(STATE_DIR / "heartbeat.json")
+    typer.echo(f"heartbeat: {json.dumps(hb) if hb else 'none'}")
+    for p in sorted((STATE_DIR / "games").glob("*.json"), key=lambda p: p.stat().st_mtime)[-30:]:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        steps = ", ".join(f"{k}={v.get('status')}" + (f"({v['polls']})" if "polls" in v else "")
+                          for k, v in d["steps"].items() if not k.startswith("_"))
+        typer.echo(f"{d['sport']}:{d['league_game_id']}  start {d['start_utc']}  {steps}")
+
+
+@app.command()
 def report() -> None:
     """Rebuild reports/source_verification.md from saved run summaries."""
     typer.echo(V.rebuild_report(load_config()))

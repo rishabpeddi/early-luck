@@ -49,3 +49,40 @@ verification:
     min_live_snapshots_with_props: 1        # (a) props come back during live play
     min_share_book_markets_ts_moved: 0.5    # (b) share of (book, market) pairs whose source timestamp changed across polls
     min_share_lines_two_sided: 0.9          # (c) share of (book, player, line) with both over and under prices
+
+# ------------------------------------------------------------------ Phase 2: live collector
+collector:
+  refresh_minutes: 10            # how often the service rebuilds the game plan
+  lookahead_hours: 18            # games starting within this window get a task
+  game_task_max_restarts: 5      # a crashing game task is retried (resuming from its state file)
+  rate_limit:
+    requests_per_second: 2.0
+    burst: 4
+  pregame_offset_minutes: 15     # pregame snapshot at start - this
+  nba:
+    pbp_poll_seconds: 10
+    watch_max_hours: 4.5         # give up on a game this long after scheduled tip
+    pregame_markets: [player_points]
+    burst_markets: [player_points]
+    # A burst starts when the period-end action appears in live play-by-play and stops when the first
+    # action of the next period appears or the schedule runs out.
+    checkpoints:
+      q1_end:
+        period: 1
+        schedule: [{interval_seconds: 15, duration_seconds: 180}]
+      half:
+        period: 2
+        schedule: [{interval_seconds: 15, duration_seconds: 180}, {interval_seconds: 60, duration_seconds: 900}]
+  nfl:
+    poll_seconds: 90
+    window_max_hours: 4.5
+    events_refresh_minutes: 5    # a game is over once it drops off the odds /events list
+    pregame_markets: [player_reception_yds, player_rush_yds, player_pass_yds]
+    inplay_markets: [player_reception_yds]   # secondaries in-play would triple NFL credit use; owner to decide
+  budget:
+    alert_used_shares: [0.7, 0.9]   # of the provider's period allowance (used / (used + remaining))
+    hard_stop_used_share: 0.98      # refuse further odds calls above this
+  health:
+    heartbeat_stale_minutes: 5
+    check_seconds: 60
+    alert_repeat_minutes: 60

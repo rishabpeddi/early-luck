@@ -3,7 +3,7 @@
 Do live NBA/NFL player-prop markets overreact to early-game performance? A pre-registered,
 paper-trading-only market-efficiency study. Full spec: [PROJECT_BRIEF.md](PROJECT_BRIEF.md).
 
-**Status: Phase 1 (data-source verification).**
+**Status: Phase 1 passed (The Odds API, 2026-11-15). Phase 2 collector built; not yet deployed.**
 
 ## Setup
 
@@ -33,6 +33,25 @@ uv run earlyluck map --date 2026-11-15
 ```
 
 Writes `reports/mapping/{sport}_{date}.md` (with a manual-review list) and `data/derived/mapping_*.csv`.
+
+## Phase 2: live collector
+
+```bash
+uv run earlyluck plan       # dry run: which games would be tracked now (no credits)
+uv run earlyluck collect    # run the service; safe to stop and restart at any time
+uv run earlyluck status     # heartbeat, credits, per-game progress
+```
+
+- **NBA:** pregame snapshot at T-15 min; live play-by-play every 10 s; odds every 15 s from the end of Q1
+  until the first Q2 action (cap 3 min); at halftime, 15 s for 3 min then 60 s until the first Q3 action.
+- **NFL:** pregame snapshot (receiving, rushing, passing yards); then receiving yards every 90 s until the
+  provider marks the game completed. Halftime is reconstructed afterwards from nflverse.
+- **Restarts:** per-game state lives in `data/state/games/`. A restart resumes, never repeats a step, and
+  logs every gap (`missed_pregame`, `missed_checkpoint`, `burst_interrupted`, `inplay_resumed`).
+- **Logs:** `data/logs/collector_log.jsonl` (events) and `credit_log.jsonl` (every call's cost).
+- **Alerts:** always logged. Set `NTFY_TOPIC` in `.env` to also get phone pushes via ntfy.sh.
+- **Budget:** alerts at 70% / 90% of the plan's credits; refuses odds calls above 98%.
+- **Deploy:** `deploy/earlyluck.service` for a Linux VPS (systemd, auto-restart).
 
 ## Credit cost of one default `verify` run (The Odds API)
 

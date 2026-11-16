@@ -17,9 +17,10 @@ DATA_DIR = REPO_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 LOG_DIR = DATA_DIR / "logs"
 DERIVED_DIR = DATA_DIR / "derived"
+STATE_DIR = DATA_DIR / "state"
 REPORTS_DIR = REPO_ROOT / "reports"
 
-REQUIRED_KEYS = {"version", "timezone_local", "sports", "providers", "http", "mapping", "verification"}
+REQUIRED_KEYS = {"version", "timezone_local", "sports", "providers", "http", "mapping", "verification", "collector"}
 
 
 def hash_bytes(raw: bytes) -> str:

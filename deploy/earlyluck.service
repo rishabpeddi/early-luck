@@ -1,0 +1,20 @@
+# systemd unit for an always-on Linux box (e.g. a small VPS).
+# Install:  sudo cp deploy/earlyluck.service /etc/systemd/system/ && sudo systemctl enable --now earlyluck
+# Logs:     journalctl -u earlyluck -f      Status: uv run earlyluck status
+# Edit User and WorkingDirectory to match the machine. The .env file holds the API key.
+[Unit]
+Description=early-luck live prop collector
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=earlyluck
+WorkingDirectory=/home/earlyluck/early-luck
+ExecStart=/home/earlyluck/.local/bin/uv run earlyluck collect
+Restart=always
+RestartSec=15
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

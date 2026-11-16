@@ -3,4 +3,7 @@ Read `PROJECT_BRIEF.md` first: it is the spec, and its hard rules (§2) and "ask
 Working notes (facts learned while building, not in the brief):
 - The NBA.com CDN schedule file (`cdn.nba.com/.../scheduleLeagueV2.json`) returns 403 to plain clients; use `nba_api` endpoints instead.
 - nflverse numbers the 2026-11-15 slate as **Week 10** (`2026_10_*`), not Week 11.
+- Live NBA PBP: the first action of the next period can be stamped *before* its "period start" marker, so
+  next_action = earliest timeActual in the next period. Q1 break observed at 2m49s; halftime 15.5 min.
+- The Odds API keeps finished games on `/events` for a while; NFL end-of-game uses `/scores` `completed`.
 - Rules live only in `prereg/prereg.yaml`. Run `uv run pytest` and `uv run ruff check .` before committing.

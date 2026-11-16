@@ -95,3 +95,48 @@ def parse_event_odds(payload: dict[str, Any], captured_at: dt.datetime) -> list[
                     source_ts_utc=market_ts, book_ts_utc=book_ts, captured_at_utc=captured_at,
                 ))
     return rows
+
+
+class AsyncTheOddsApi:
+    """Async client for the collector: every call goes through the shared rate limiter and credit budget."""
+
+    def __init__(self, cfg: Config, client: httpx.AsyncClient, api_key: str, limiter, budget) -> None:
+        self.cfg = cfg
+        self.client = client
+        self.key = api_key
+        self.limiter = limiter
+        self.budget = budget
+        self.p = cfg.provider(PROVIDER)
+
+    async def _get(self, sport: str, endpoint: str, path: str, params: dict[str, Any], tag: str = "",
+                   costs_credits: bool = True) -> Fetched:
+        from earlyluck.sources.http import afetch
+
+        if costs_credits:
+            self.budget.check()
+        await self.limiter.acquire()
+        res = await afetch(self.cfg, self.client, provider=PROVIDER, sport=sport, endpoint=endpoint,
+                           url=f"{self.p['base_url']}{path}", params={"apiKey": self.key, **params}, tag=tag)
+        self.budget.update(res.headers)
+        if res.status_code != 200:
+            raise RuntimeError(f"The Odds API {endpoint} returned {res.status_code}: {res.body[:300]!r}")
+        return res
+
+    async def events(self, sport: str) -> list[OddsEvent]:
+        key = self.cfg.sport(sport)["theoddsapi_sport_key"]
+        res = await self._get(sport, "events", f"/sports/{key}/events", {"dateFormat": "iso"}, costs_credits=False)
+        return parse_events(res.json(), sport)
+
+    async def event_odds(self, sport: str, event_id: str, markets: list[str], tag: str) -> tuple[list[PropQuote], Fetched]:
+        key = self.cfg.sport(sport)["theoddsapi_sport_key"]
+        params = {"regions": ",".join(self.p["regions"]), "markets": ",".join(markets),
+                  "oddsFormat": self.p["odds_format"], "dateFormat": self.p["date_format"]}
+        res = await self._get(sport, "event_odds", f"/sports/{key}/events/{event_id}/odds", params,
+                              tag=f"{event_id}_{tag}")
+        return parse_event_odds(res.json(), res.captured_at), res
+
+    async def completed_event_ids(self, sport: str) -> set[str]:
+        """Events the provider marks completed (costs 1 credit)."""
+        key = self.cfg.sport(sport)["theoddsapi_sport_key"]
+        res = await self._get(sport, "scores", f"/sports/{key}/scores", {"dateFormat": "iso", "daysFrom": 1})
+        return {s["id"] for s in res.json() if s.get("completed")}
