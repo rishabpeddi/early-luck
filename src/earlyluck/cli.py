@@ -115,9 +115,15 @@ def collect(sport: list[str] = typer.Option(["nba", "nfl"], "--sport", "-s")) ->
     import asyncio
 
     from earlyluck.collector.scheduler import Service
+    from earlyluck.collector.singleton import AlreadyRunning, keep_awake, single_instance
+    from earlyluck.config import STATE_DIR
 
     try:
-        asyncio.run(Service(load_config(), _sports(sport)).run())
+        with single_instance(STATE_DIR / "collector.lock"), keep_awake():
+            asyncio.run(Service(load_config(), _sports(sport)).run())
+    except AlreadyRunning as e:
+        typer.echo(f"collector already running ({e}); not starting a second copy", err=True)
+        raise typer.Exit(3) from None
     except KeyboardInterrupt:
         typer.echo("stopped")
 

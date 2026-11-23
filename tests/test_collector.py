@@ -400,3 +400,15 @@ def test_select_per_night_is_deterministic_and_per_night():
             per_night[g.start_utc.astimezone(tz).date()] += 1
     assert set(per_night.values()) == {2}
     assert sched.select_per_night(games, None, "America/Chicago") is None
+
+
+def test_single_instance_lock_blocks_second_collector(tmp_path):
+    from earlyluck.collector.singleton import AlreadyRunning, single_instance
+
+    lock = tmp_path / "collector.lock"
+    with single_instance(lock):
+        with pytest.raises(AlreadyRunning):
+            with single_instance(lock):
+                pass
+    with single_instance(lock):  # released once the first holder exits
+        pass
