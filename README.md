@@ -57,7 +57,11 @@ Paid-plan behaviour:
 - **Logs:** `data/logs/collector_log.jsonl` (events) and `credit_log.jsonl` (every call's cost).
 - **Alerts:** always logged. Set `NTFY_TOPIC` in `.env` to also get phone pushes via ntfy.sh.
 - **Budget:** alerts at 70% / 90% of the plan's credits; refuses odds calls above 98%.
-- **Deploy:** `deploy/earlyluck.service` for a Linux VPS (systemd, auto-restart).
+- **Deploy (Windows laptop, current):** `deploy\install_autostart.ps1` registers a Task Scheduler task that
+  starts the collector hidden at every login and restarts it after crashes (`deploy\start_collector.ps1`,
+  output in `data\logs\service_out.log`). Undo with `deploy\uninstall_autostart.ps1`. Only one collector can
+  run at a time (lock file), and it asks Windows not to idle-sleep while running. Closing the lid still sleeps.
+- **Deploy (Linux VPS):** `deploy/earlyluck.service` (systemd, auto-restart).
 
 ## Credit cost of one default `verify` run (The Odds API)
 
