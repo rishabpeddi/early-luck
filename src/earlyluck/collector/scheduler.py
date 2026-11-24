@@ -43,6 +43,15 @@ SCHEDULE_CACHE_HOURS = 6
 RESTART_DELAY_SECONDS = 30
 
 
+SLEEP_GAP_SLACK_SECONDS = 120
+
+
+def detect_clock_gap(last_tick: dt.datetime, now: dt.datetime, check_seconds: float) -> float | None:
+    """Seconds the process was frozen (e.g. laptop asleep) if wall time jumped well past one health tick."""
+    elapsed = (now - last_tick).total_seconds()
+    return elapsed if elapsed > check_seconds + SLEEP_GAP_SLACK_SECONDS else None
+
+
 def select_per_night(games: list[LeagueGame], max_per_night: int | None, tz_name: str) -> set[str] | None:
     """Outcome-blind subsample: per local game-night, the `max_per_night` games with the lowest
     sha256(league_game_id). Computed over the full schedule so the choice never depends on mapping or timing."""
@@ -164,7 +173,14 @@ class Service:
     async def _health_loop(self, ctx: Ctx, budget: Budget) -> None:
         hc = self.cc["health"]
         stale_after = dt.timedelta(minutes=hc["heartbeat_stale_minutes"])
+        last_tick = ctx.now()
         while True:
+            gap = detect_clock_gap(last_tick, ctx.now(), hc["check_seconds"])
+            if gap is not None:  # the machine was asleep / suspended: an uptime gap, logged for the gate report
+                ctx.log("system_sleep_suspected", level="error", gap_seconds=round(gap, 1),
+                        from_utc=iso(last_tick), to_utc=iso(ctx.now()))
+                ctx.alert("system_sleep", f"Collector was frozen for {gap / 60:.0f} min (laptop asleep?)")
+            last_tick = ctx.now()
             write_heartbeat(ctx, self.heartbeat_path, budget)
             for key in stale_games(ctx, stale_after):
                 ctx.alert(f"stale_{key}", f"No successful poll for {key} in {hc['heartbeat_stale_minutes']} min")

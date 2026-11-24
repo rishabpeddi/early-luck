@@ -412,3 +412,39 @@ def test_single_instance_lock_blocks_second_collector(tmp_path):
                 pass
     with single_instance(lock):  # released once the first holder exits
         pass
+
+
+class SleepyClock(Clock):
+    """Wall clock that jumps forward once, as when a laptop sleeps through a long asyncio sleep."""
+
+    def __init__(self, t, jump_at, jump_to):
+        super().__init__(t)
+        self.jump_at, self.jump_to, self.jumped = jump_at, jump_to, False
+
+    async def sleep(self, seconds):
+        await super().sleep(seconds)
+        if not self.jumped and self.t >= self.jump_at:
+            self.t, self.jumped = self.jump_to, True
+
+
+def test_pregame_not_taken_after_start_when_laptop_slept(tmp_path):
+    """Regression (2026-11-23): woke after tip and recorded an in-game snapshot as 'pregame'."""
+    clock = SleepyClock(TIP - 6 * 60 * M, jump_at=TIP - 5 * 60 * M, jump_to=TIP + 150 * M)
+    odds = FakeOdds(clock)
+    ctx = make_ctx(tmp_path, clock, odds, cfg=load_config())
+    asyncio.run(run_nfl_game(ctx, NFL))
+    assert odds.calls == []
+    st = load_state(ctx.state_dir, "nfl", NFL.league_game_id, NFL.odds_event_id, "")
+    assert st.status("pregame") == "missed"
+
+
+def test_sleep_until_rechecks_wall_clock_in_chunks(tmp_path):
+    clock = SleepyClock(TIP, jump_at=TIP + 1 * M, jump_to=TIP + 300 * M)
+    ctx = make_ctx(tmp_path, clock, FakeOdds(clock))
+    asyncio.run(ctx.sleep_until(TIP + 120 * M))
+    assert clock.now() == TIP + 300 * M   # returned right after the jump, didn't keep sleeping
+
+
+def test_detect_clock_gap():
+    assert sched.detect_clock_gap(TIP, TIP + dt.timedelta(seconds=61), 60) is None
+    assert sched.detect_clock_gap(TIP, TIP + 6 * 60 * M, 60) == 6 * 3600

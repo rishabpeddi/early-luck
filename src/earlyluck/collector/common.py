@@ -35,13 +35,15 @@ async def pregame(ctx: Ctx, st: GameState, g: PlannedGame, markets: list[str]) -
     if st.finished("pregame"):
         return
     offset = dt.timedelta(minutes=ctx.cfg["collector"]["pregame_offset_minutes"])
-    if ctx.now() >= g.start_utc:
-        st.mark("pregame", "missed", reason="task started after scheduled start")
-        ctx.log("missed_pregame", level="warn", sport=g.sport, game=g.league_game_id)
-        return
     await ctx.sleep_until(g.start_utc - offset)
     attempts = 0
     while True:
+        # Checked before every poll: after a laptop sleep, "now" can jump past the start. A snapshot taken
+        # after the start is NOT a pregame quote and must never be recorded as one.
+        if ctx.now() >= g.start_utc:
+            st.mark("pregame", "missed", attempts=attempts, reason="reached scheduled start before a pregame poll")
+            ctx.log("missed_pregame", level="warn", sport=g.sport, game=g.league_game_id, attempts=attempts)
+            return
         attempts += 1
         if await poll_odds(ctx, g, markets, "pregame"):
             st.mark("pregame", "done", attempts=attempts, at=ctx.now())

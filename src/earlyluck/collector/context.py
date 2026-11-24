@@ -65,10 +65,11 @@ class Ctx:
             "detail": detail,
         })
 
-    async def sleep_until(self, t: dt.datetime) -> None:
-        delay = (t - self.now()).total_seconds()
-        if delay > 0:
-            await self.sleep(delay)
+    async def sleep_until(self, t: dt.datetime, chunk_seconds: float = 30.0) -> None:
+        """Sleep until wall-clock time `t`, in short chunks. A single long sleep is timed on a clock that can
+        stop while the laptop sleeps, so after waking it could overshoot by hours; chunks re-check the wall clock."""
+        while (delay := (t - self.now()).total_seconds()) > 0:
+            await self.sleep(min(delay, chunk_seconds))
 
     def save_pbp(self, sport: str, game_id: str, pbp: Any, tag: str) -> None:
         """Save a live play-by-play response byte-for-byte (`pbp` is a sources.nba_live.Pbp)."""
