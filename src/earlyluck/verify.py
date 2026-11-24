@@ -21,12 +21,20 @@ from typing import Any
 import httpx
 
 from earlyluck.collector.storage import iso, utcnow
-from earlyluck.config import REPORTS_DIR, Config, api_key
+from earlyluck.config import REPO_ROOT, REPORTS_DIR, Config, api_key
 from earlyluck.sources import odds_sportsgameodds as sgo
 from earlyluck.sources import odds_theoddsapi as toa
 from earlyluck.sources.odds_base import OddsEvent, PropQuote
 
 VERIFY_DIR = REPORTS_DIR / "verification"
+
+
+def _rel(p: Path) -> str:
+    """Repo-relative path (reports are published; absolute paths would leak the local username)."""
+    try:
+        return p.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return p.name
 
 
 @dataclass
@@ -160,7 +168,7 @@ def run_theoddsapi(cfg: Config, sport: str, *, polls: int, interval: float, max_
                 label = f"{ev.away_team} @ {ev.home_team}"
                 quotes, r = api.event_odds(sport, ev.event_id, markets)
                 snaps.append(Snapshot(ev.event_id, label, ev.commence_time_utc, is_live, r.captured_at, quotes,
-                                      r.headers.get("x-requests-last"), str(r.raw.body_path) if r.raw else None))
+                                      r.headers.get("x-requests-last"), _rel(r.raw.body_path) if r.raw else None))
                 log(f"[{sport}] poll {i + 1}/{polls} {label}: {len(quotes)} prop quotes, "
                     f"cost={r.headers.get('x-requests-last')} remaining={r.headers.get('x-requests-remaining')}")
             if i < polls - 1:
@@ -189,7 +197,7 @@ def run_sportsgameodds(cfg: Config, sport: str, *, polls: int, interval: float, 
                 label = f"{ev.away_team} @ {ev.home_team}" if ev else eid
                 quotes = by_event.get(eid, [])
                 snaps.append(Snapshot(eid, label, ev.commence_time_utc if ev else None, True, r.captured_at, quotes,
-                                      None, str(r.raw.body_path) if r.raw else None))
+                                      None, _rel(r.raw.body_path) if r.raw else None))
                 log(f"[{sport}] poll {i + 1}/{polls} {label}: {len(quotes)} prop quotes")
             if i < polls - 1:
                 time.sleep(interval)
