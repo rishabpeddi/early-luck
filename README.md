@@ -3,7 +3,7 @@
 Do live NBA/NFL player-prop markets overreact to early-game performance? A pre-registered,
 paper-trading-only market-efficiency study. Full spec: [PROJECT_BRIEF.md](PROJECT_BRIEF.md).
 
-**Status: Phase 1 passed (The Odds API, 2026-11-15). Phase 2 collector built; not yet deployed.**
+**Status: Phase 1 passed (The Odds API, 2026-11-15). Phase 2 collector running on a free Google Cloud e2-micro since 2026-12-02.**
 
 ## Setup
 
@@ -61,7 +61,9 @@ Paid-plan behaviour:
   starts the collector hidden at every login and restarts it after crashes (`deploy\start_collector.ps1`,
   output in `data\logs\service_out.log`). Undo with `deploy\uninstall_autostart.ps1`. Only one collector can
   run at a time (lock file), and it asks Windows not to idle-sleep while running. Closing the lid still sleeps.
-- **Deploy (Linux VPS):** `deploy/earlyluck.service` (systemd, auto-restart).
+- **Deploy (Linux server, current):** on a fresh Ubuntu VM run
+  `bash <(curl -fsSL https://raw.githubusercontent.com/rishabpeddi/early-luck/main/deploy/setup_server.sh)`.
+  It installs uv, clones the repo, asks for the API key, runs the tests and installs a systemd service.
 
 ## Credit cost of one default `verify` run (The Odds API)
 

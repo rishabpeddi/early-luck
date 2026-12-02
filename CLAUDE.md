@@ -10,4 +10,10 @@ Working notes (facts learned while building, not in the brief):
   (2026-11-23: lid closed 3:08pm, frozen until 9:39pm). Long asyncio sleeps don't track wall time across it.
 - Phase 3 look-ahead guard: a "pregame" quote must have captured_at < scheduled start. Two 2026-11-23 raw files
   tagged `pregame` (nba 0022600292, nfl 2026_11_CIN_WAS) were captured after tip; their state is corrected to missed.
+- DEPLOYMENT (from 2026-12-02): the collector runs on a Google Cloud e2-micro (us-central1, Ubuntu 24.04,
+  systemd unit `earlyluck`, repo at ~/early-luck, set up by deploy/setup_server.sh). The laptop collector is retired
+  (deploy/stop_local_collector.ps1). Laptop data/ holds the 2026-11-15..12-02 raw data; server data/ holds everything
+  after. Phase 3 must merge both raw trees before `make build`.
+- Pushing from this laptop: the git credential manager is signed in as another account (rrpeddi2); push with
+  `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push` (gh is signed in as rishabpeddi).
 - Rules live only in `prereg/prereg.yaml`. Run `uv run pytest` and `uv run ruff check .` before committing.
