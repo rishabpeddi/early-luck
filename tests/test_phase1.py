@@ -182,3 +182,12 @@ def test_nba_season_label():
     from earlyluck.sources.league_schedule import nba_season
     assert nba_season(dt.date(2026, 11, 15)) == "2026-27"
     assert nba_season(dt.date(2027, 3, 31)) == "2026-27"
+
+
+def test_parse_nba_scoreboard_fallback():
+    from earlyluck.sources.league_schedule import parse_nba_scoreboard
+    payload = {"scoreboard": {"games": [{"gameId": "0022600327", "gameTimeUTC": "2026-12-03T00:00:00Z",
+                                         "homeTeam": {"teamTricode": "DET"}, "awayTeam": {"teamTricode": "BOS"}}]}}
+    g = parse_nba_scoreboard(payload)[0]
+    assert (g.league_game_id, g.home, g.away) == ("0022600327", "DET", "BOS")
+    assert g.start_utc == dt.datetime(2026, 12, 3, 0, 0, tzinfo=UTC)

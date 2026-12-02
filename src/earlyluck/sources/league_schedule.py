@@ -62,3 +62,22 @@ def parse_nfl_schedule(csv_text: str, schedule_tz: str) -> list[LeagueGame]:
         local = dt.datetime.fromisoformat(f"{row['gameday']}T{row['gametime']}").replace(tzinfo=tz)
         out.append(LeagueGame("nfl", row["game_id"], row["home_team"], row["away_team"], local.astimezone(dt.UTC)))
     return out
+
+
+def fetch_nba_scoreboard_json() -> tuple[bytes, str]:
+    """Today's NBA slate from the live CDN scoreboard (fallback when stats.nba.com blocks cloud IPs)."""
+    from nba_api.live.nba.endpoints import scoreboard
+
+    sb = scoreboard.ScoreBoard()
+    return sb.get_response().encode("utf-8"), sb.get_request_url()
+
+
+def parse_nba_scoreboard(payload: dict[str, Any]) -> list[LeagueGame]:
+    out = []
+    for g in payload["scoreboard"]["games"]:
+        start = parse_ts(g.get("gameTimeUTC"))
+        home = (g.get("homeTeam") or {}).get("teamTricode")
+        away = (g.get("awayTeam") or {}).get("teamTricode")
+        if start and home and away:
+            out.append(LeagueGame("nba", str(g["gameId"]), home, away, start))
+    return out

@@ -24,15 +24,17 @@ from earlyluck.collector.nba_watcher import run_nba_game
 from earlyluck.collector.nfl_poller import run_nfl_game
 from earlyluck.collector.ratelimit import TokenBucket
 from earlyluck.collector.state import load_state, state_path
-from earlyluck.collector.storage import iso, utcnow, write_raw
-from earlyluck.config import RAW_DIR, STATE_DIR, Config, api_key
+from earlyluck.collector.storage import append_jsonl, iso, utcnow, write_raw
+from earlyluck.config import LOG_DIR, RAW_DIR, STATE_DIR, Config, api_key
 from earlyluck.mapping import MATCHED, map_events
 from earlyluck.sources import odds_theoddsapi as toa
 from earlyluck.sources.league_schedule import (
     LeagueGame,
     fetch_nba_schedule_json,
+    fetch_nba_scoreboard_json,
     nba_season,
     parse_nba_schedule,
+    parse_nba_scoreboard,
     parse_nfl_schedule,
 )
 from earlyluck.sources.nba_live import fetch_pbp
@@ -99,10 +101,22 @@ class Service:
         sc = self.cfg.sport(sport)
         if sport == "nba":
             day = now.date()
-            body = await asyncio.to_thread(fetch_nba_schedule_json, day)
-            write_raw(RAW_DIR, provider="league", sport=sport, endpoint="schedule", body=body, captured_at=utcnow(),
-                      url=sc["schedule_source"], params={"season": nba_season(day)}, status_code=200, headers={})
-            games = parse_nba_schedule(json.loads(body))
+            try:
+                body = await asyncio.to_thread(fetch_nba_schedule_json, day)
+                write_raw(RAW_DIR, provider="league", sport=sport, endpoint="schedule", body=body, captured_at=utcnow(),
+                          url=sc["schedule_source"], params={"season": nba_season(day)}, status_code=200, headers={})
+                games = parse_nba_schedule(json.loads(body))
+            except Exception as e:  # noqa: BLE001 - stats.nba.com often blocks cloud servers; the CDN does not
+                body, url = await asyncio.to_thread(fetch_nba_scoreboard_json)
+                write_raw(RAW_DIR, provider="league", sport=sport, endpoint="scoreboard", body=body, captured_at=utcnow(),
+                          url=url, params={}, status_code=200, headers={})
+                games = parse_nba_scoreboard(json.loads(body))
+                append_jsonl(LOG_DIR / "collector_log.jsonl", {"ts_utc": iso(utcnow()), "level": "warn",
+                             "event": "schedule_fallback", "sport": sport, "game_id": "",
+                             "detail": {"error": repr(e)[:200], "games_today": len(games)}})
+                # cache the fallback for 1 h only, so the season schedule is retried
+                self.schedules[sport] = (now - dt.timedelta(hours=SCHEDULE_CACHE_HOURS - 1), games)
+                return games
         else:
             r = await client.get(sc["schedule_url"], follow_redirects=True, timeout=60)
             r.raise_for_status()
